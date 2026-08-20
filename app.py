@@ -80,7 +80,7 @@ except Exception as e:
 if DATA_LOADED:
     delivered = master[master["order_status"] == "delivered"].copy()
     reviewed = delivered[delivered["review_score"].notna()].copy()
-    revenue_df = delivered[delivered["order_value"].notna()].copy()
+    revenue_df = delivered[delivered["order_value"] > 0].copy()
 
     # monthly GMV
     monthly = (

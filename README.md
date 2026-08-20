@@ -1,24 +1,30 @@
-# Olist E-Commerce Analytics Platform
+# Olist E-Commerce — BI & Reporting Portfolio
 
-> End-to-end data science project on 100k real Brazilian e-commerce orders.
-> ETL pipeline → EDA → three ML models: churn prediction, demand forecasting, customer segmentation.
+> End-to-end business intelligence project on 100k real Brazilian e-commerce orders.
+> ETL pipeline → management-ready dashboards → weekly/monthly Excel reports → Power BI data model.
 
 **Dataset:** [Olist Brazilian E-Commerce — Kaggle](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce)  
-**Stack:** pandas · plotly · xgboost · prophet · scikit-learn · shap · dash
+**Stack:** pandas · openpyxl · plotly · dash · Power BI · Excel
 
 ---
 
-## Results at a Glance
+## Business Intelligence & Reporting Alignment
 
-| Model | Method | Result |
-|-------|--------|--------|
-| Churn Prediction | XGBoost + SMOTE (129:1 imbalance) | AUC-ROC 0.62 · CV AUC 0.998 ± 0.0003 |
-| Demand Forecasting | Prophet + Brazilian holidays | Best MAPE 52.5% vs 73.2% baseline (+20.7%) |
-| Customer Segmentation | RFM K-Means (k=5) | Silhouette 0.334 · 5 labelled segments |
+This project directly maps to the core responsibilities of a BI analyst intern:
+
+| Job Responsibility | Project Equivalent |
+|--------------------|-------------------|
+| **ETL with Power Query** | Notebook 01: pandas data ingestion, cleaning, type casting, and multi-table joins (9 sources → 1 master model). Same logic as Power Query transformations. |
+| **Data modeling (Power Pivot)** | `processed/master_orders.csv`: denormalized star schema ready for Power BI import or Excel PivotTables. |
+| **Management reporting** | `main.py`: one-click generation of weekly sales reports and monthly executive summaries in Excel. |
+| **Product / campaign monitoring** | `reports/campaign_monitor.py`: tracks category-level GMV, order volume, and growth rates over time. |
+| **Ad hoc data analysis** | `reports/ad_hoc.py`: reusable template for stakeholder data requests with summary statistics, top categories, geographic breakdowns, and payment analysis. |
+| **Attention to detail** | Validation checks in Notebook 01 ensure data accuracy (unique IDs, score ranges, null handling) before reporting. |
+| **Dashboard development** | Dash web app (`app.py`) and Plotly charts in Notebook 02 for executive visualization. |
 
 ---
 
-## EDA Key Findings
+## Key Business Insights (from EDA)
 
 **Revenue & Growth**
 - Total GMV: R$ 12.4M across 99,992 orders (Sep 2016 – Oct 2018)
@@ -44,109 +50,30 @@
 
 ---
 
-## ML Models
+## Data Model & Schema
 
-### Churn Prediction (`03_churn_model.ipynb`)
+**Master table:** `processed/master_orders.csv` (99,992 rows × 27 cols)
 
-Defines churn as a customer placing exactly one order (97%+ of Olist customers never return).
-Handles 129:1 class imbalance with SMOTE on training set only.
+| Column | Type | Business Meaning |
+|--------|------|------------------|
+| `order_id` | str | Primary key |
+| `customer_state` | str | Geographic dimension for regional reporting |
+| `category_english` | str | Product dimension for category analysis |
+| `payment_type` | str | Payment method dimension |
+| `order_purchase_timestamp` | datetime | Date dimension (day, weekday, hour, month) |
+| `order_value` | float | GMV / revenue measure |
+| `freight_value` | float | Shipping cost measure |
+| `freight_ratio` | float | Freight as % of order value (KPI) |
+| `review_score` | float | Customer satisfaction measure (1–5) |
+| `delivery_delay_days` | float | Logistics KPI (positive = late) |
+| `delivery_days` | float | End-to-end delivery duration |
+| `n_items` | int | Order size measure |
+| `payment_installments` | int | Payment behavior indicator |
 
-| Metric | Logistic Regression | XGBoost |
-|--------|--------------------|---------| 
-| AUC-ROC (test) | 0.5765 | 0.6246 |
-| 5-Fold CV AUC | — | 0.9980 ± 0.0003 |
-
-**Top SHAP churn drivers:**
-1. `payment_installments` (0.932)
-2. `review_score` (0.688)
-3. `payment_type` (0.557)
-4. `category` (0.433)
-5. `purchase_month` (0.355)
-
-> Note: Low test AUC (0.62) reflects only 439 retained customers in the dataset —
-> the model learns well on balanced data (CV 0.998) but the test set is overwhelmingly
-> one class. Collecting more retention data or widening the churn window would improve this.
-
-### Demand Forecasting (`04_demand_forecasting.ipynb`)
-
-Prophet with Brazilian public holidays, 60-day holdout, evaluated against 7-day rolling average.
-
-| Category | Baseline MAPE | Prophet MAPE | Improvement |
-|----------|--------------|-------------|-------------|
-| computers_accessories | 73.2% | **52.5%** | +20.7% |
-| sports_leisure | 73.2% | **56.8%** | +16.4% |
-| health_beauty | 65.2% | **62.4%** | +2.9% |
-| bed_bath_table | 68.8% | 75.1% | −6.3% |
-| furniture_decor | 73.2% | 97.8% | −24.6% |
-
-Prophet beats baseline on 3 of 5 categories. `furniture_decor` is highly volatile and resists forecasting at daily grain.
-
-### Customer Segmentation (`05_segmentation.ipynb`)
-
-RFM K-Means (k=5, silhouette=0.334). PCA 2D: PC1=35.0%, PC2=33.5%.
-
-| Segment | Customers | Avg Spend | Revenue Share | Avg Churn Prob |
-|---------|-----------|-----------|---------------|----------------|
-| Loyal Customers | 28,422 | R$ 220 | 47.1% | 95.7% |
-| New Customers | 26,623 | R$ 45 | 9.0% | 94.6% |
-| One-Time Buyers | 20,304 | R$ 234 | 35.8% | 93.9% |
-| Champions | 20,604 | R$ 46 | 7.2% | 91.7% |
-| At Risk | 525 | R$ 222 | 0.9% | 0.0% |
-
-> At Risk (525 customers) is the priority retention target — only segment with 0% actual churn,
-> meaning these customers have returned before and can be retained with intervention.
-
----
-
-## Architecture
-
-```
-data/raw/  (9 CSVs from Kaggle)
-       │
-       ▼
-01_ingestion_and_cleaning.ipynb
-       │  9 CSVs → clean → merge → feature engineer
-       ▼
-processed/master_orders.csv   (99,992 rows · 27 cols · 31.5 MB)
-       │
-       ├──▶ 02_eda.ipynb                  4-section Plotly EDA
-       │
-       ├──▶ 03_churn_model.ipynb          XGBoost → churn_predictions.csv
-       │
-       ├──▶ 04_demand_forecasting.ipynb   Prophet → demand_forecasts.csv
-       │
-       └──▶ 05_segmentation.ipynb         K-Means → customer_segments.csv
-                                               + churn_with_segments.csv
-```
-
----
-
-## Project Structure
-
-```
-olist-analytics/
-├── notebooks/
-│   ├── 01_ingestion_and_cleaning.ipynb
-│   ├── 02_eda.ipynb
-│   ├── 03_churn_model.ipynb
-│   ├── 04_demand_forecasting.ipynb
-│   └── 05_segmentation.ipynb
-├── processed/               # gitignored — generate by running notebooks
-│   ├── master_orders.csv
-│   ├── churn_predictions.csv
-│   ├── demand_forecasts.csv
-│   ├── customer_segments.csv
-│   └── churn_with_segments.csv
-├── models/                  # gitignored — generate by running notebooks
-│   ├── churn_xgb.pkl
-│   ├── kmeans_segmentation.pkl
-│   └── rfm_scaler.pkl
-├── app.py                   # Dash dashboard
-├── MODULES.md               # technical documentation
-├── NOTES.md                 # experiment log
-├── requirements.txt
-└── README.md
-```
+This schema is optimized for:
+- **PivotTables** in Excel (drag-and-drop KPI analysis)
+- **Power BI import** (star schema with clear dimensions and measures)
+- **DAX measures** (Total GMV, Avg Order Value, Late Delivery %, etc.)
 
 ---
 
@@ -154,19 +81,111 @@ olist-analytics/
 
 ```bash
 # 1. clone
-git clone https://github.com/YOUR_USERNAME/olist-analytics.git
-cd olist-analytics
+git clone https://github.com/YOUR_USERNAME/olist-bi-reporting.git
+cd olist-bi-reporting
 
-# 2. install
-pip install -r requirements.txt
+# 2. create virtual environment and install dependencies
+uv venv
+uv pip install -r requirements.txt
 
-# 3. download dataset from Kaggle and place CSVs in data/raw/
-#    https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce
-
-# 4. run notebooks in order
+# 3. run ETL pipeline (generates processed/master_orders.csv)
 jupyter notebook
-# 01 → 02 → 03 → 04 → 05
+# Run 01_ingestion_and_cleaning.ipynb first
 
-# 5. launch dashboard (after running all notebooks)
-python app.py
+# 4. generate BI reports
+uv python main.py all
+
+# 5. launch interactive dashboard
+uv python app.py
+# Open http://localhost:8050
 ```
+
+---
+
+## Report Gallery
+
+### Excel Reports (generated by `main.py`)
+
+| Report | Output File | Contents |
+|--------|------------|----------|
+| Weekly Sales | `outputs/weekly_report_YYYY-MM-DD.xlsx` | Daily GMV, order count, category breakdown, state breakdown |
+| Monthly Executive | `outputs/monthly_executive_report_YYYY-MM.xlsx` | KPI dashboard, top categories, geographic performance, delivery metrics |
+| Campaign Monitor | `outputs/campaign_performance_DATE.csv` | Category GMV growth, order volume trends (30d vs 60d comparison) |
+| Product Listing | `outputs/product_listing_analysis.csv` | Category-level GMV, AOV, freight ratio, review scores, late delivery rates |
+| Ad Hoc Analysis | `outputs/ad_hoc_report_NAME.csv` | Reusable template for one-off stakeholder requests |
+
+### Dash Web Dashboard
+
+Run `uv python app.py` to launch the interactive dashboard with tabs:
+- **Overview**: GMV trends, delivery vs satisfaction KPIs
+- **Churn**: Churn probability distribution and segment risk
+- **Segments**: Customer segment sizes, spend patterns, RFM scatter
+- **Forecasting**: Demand forecasts by category with confidence intervals
+
+---
+
+## Power BI / Excel Integration
+
+See [POWER_BI_GUIDE.md](POWER_BI_GUIDE.md) for step-by-step instructions on:
+1. Importing `master_orders.csv` into Power BI
+2. Building DAX measures (Total GMV, AOV, Late Delivery %)
+3. Creating executive dashboards with slicers for date, state, category
+4. Using the data in Excel PivotTables and Power Pivot
+5. Refreshing data for weekly/monthly reporting cycles
+
+---
+
+## Project Structure
+
+```
+olist-bi-reporting/
+├── 01_ingestion_and_cleaning.ipynb   # ETL: 9 CSVs → master_orders.csv
+├── 02_eda.ipynb                      # EDA: 4 sections of Plotly charts
+├── 03_churn_model.ipynb              # XGBoost churn prediction
+├── 04_demand_forecasting.ipynb       # Prophet demand forecasting
+├── 05_segmentation.ipynb             # RFM K-Means segmentation
+├── reports/
+│   ├── __init__.py
+│   ├── excel_reports.py              # Weekly & monthly Excel generators
+│   ├── campaign_monitor.py           # Product/campaign performance tracking
+│   └── ad_hoc.py                     # Ad hoc analysis template
+├── processed/                        # gitignored — generate by running notebooks
+│   ├── master_orders.csv
+│   ├── master_orders.xlsx
+│   ├── churn_predictions.csv
+│   ├── demand_forecasts.csv
+│   ├── customer_segments.csv
+│   └── churn_with_segments.csv
+├── outputs/                          # gitignored — generated BI reports
+├── models/                           # gitignored — ML model artifacts
+├── rawdata/                          # gitignored — 9 Kaggle CSVs
+├── app.py                            # Dash dashboard
+├── main.py                           # CLI entry point for reports
+├── POWER_BI_GUIDE.md                 # Power BI / Excel setup guide
+├── MODULES.md                        # Technical documentation
+├── NOTES.md                          # Experiment log
+├── requirements.txt
+└── README.md
+```
+
+---
+
+## How This Project Maps to the JD
+
+| Requirement | Evidence in Project |
+|-------------|---------------------|
+| Final-year undergrad / fresh grad in Economics, Business, Finance, Data Analytics | End-to-end analytics project with business KPIs, financial metrics (GMV, AOV, freight ratio), and customer behavior analysis |
+| Basic Power Query | Notebook 01 replicates Power Query ETL: multi-source joins, type casting, null handling, derived columns |
+| Basic Power BI | `POWER_BI_GUIDE.md` + `processed/master_orders.csv` ready for Power BI import and DAX measures |
+| Attention to detail | Validation checks in Notebook 01; structured report generators with formatted Excel output |
+| Logical / analytical thinking | Clear data model, reproducible pipeline, 4 EDA sections answering specific business questions |
+| Weekly / monthly reports | `main.py weekly` and `main.py monthly` generate ready-to-send Excel reports |
+| Product / campaign monitoring | `campaign_monitor.py` tracks category performance over 30/60-day windows |
+| Ad hoc reporting | `ad_hoc.py` provides a reusable template for stakeholder data requests |
+| Dashboard development | Dash app + Plotly EDA charts for executive visualization |
+
+---
+
+## License
+
+MIT — feel free to use this as a portfolio template.
