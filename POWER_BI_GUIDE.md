@@ -1,8 +1,7 @@
 # Power BI & Excel Integration Guide
 
-This guide shows how to use `processed/master_orders.csv` in Power BI and Excel
-to build management dashboards and PivotTables — exactly the tools mentioned in
-the BI analyst intern job description.
+This guide shows how to use `processed/master_orders.csv` (one row per order, built and validated in
+notebook 01) in Power BI and Excel to build management dashboards and PivotTables.
 
 ---
 
@@ -46,15 +45,22 @@ Mark this table as **Date Table** (Modeling → Mark as Date Table).
 
 Create these measures in the `master_orders` table:
 
+Measures are defined on **delivered** orders so cancelled and unavailable orders don't count as revenue, and late
+delivery is measured only on orders that have a delivery date.
+
 ```dax
-Total GMV = SUM('master_orders'[order_value])
-Total Orders = COUNTROWS('master_orders')
-Avg Order Value = AVERAGE('master_orders'[order_value])
+Delivered Orders = CALCULATE(COUNTROWS('master_orders'), 'master_orders'[order_status] = "delivered")
+Total GMV = CALCULATE(SUM('master_orders'[order_value]), 'master_orders'[order_status] = "delivered")
+Avg Order Value = DIVIDE([Total GMV], [Delivered Orders])
+Customers = DISTINCTCOUNT('master_orders'[customer_unique_id])   -- the person; customer_id is per order
 Avg Review Score = AVERAGE('master_orders'[review_score])
 Avg Delivery Days = AVERAGE('master_orders'[delivery_days])
-Late Delivery % = DIVIDE(CALCULATE(COUNTROWS('master_orders'), 'master_orders'[delivery_delay_days] > 0), COUNTROWS('master_orders'))
-Avg Freight Ratio = AVERAGE('master_orders'[freight_ratio])
-Total Freight = SUM('master_orders'[freight_value])
+Late Delivery % =
+    DIVIDE(
+        CALCULATE(COUNTROWS('master_orders'), 'master_orders'[delivery_delay_days] > 0),
+        CALCULATE(COUNTROWS('master_orders'), NOT ISBLANK('master_orders'[delivery_delay_days]))
+    )
+Freight Ratio = DIVIDE(SUM('master_orders'[freight_value]), SUM('master_orders'[order_value]))
 ```
 
 ### Step 5: Build Executive Dashboard
@@ -128,12 +134,13 @@ The ETL steps in Notebook 01 map directly to Power Query:
 
 | Notebook 01 Step | Power Query Equivalent |
 |------------------|------------------------|
-| Load 9 CSVs | Home → Get Data → CSV (repeat 9×) |
+| Load 8 CSVs | Home → Get Data → CSV (repeat 8×) |
 | Parse timestamps | Transform → Data Type → Date/Time |
 | Translate categories | Merge Queries (categories table) |
 | Aggregate items | Group By (order_id, sum price, sum freight) |
 | Aggregate payments | Group By (order_id, sum payment_value) |
-| Join to customers | Merge Queries (customer_id) |
+| Keep latest review per order | Group By (order_id, max review_answer_timestamp), then merge back |
+| Join to customers | Merge Queries (customer_id), keeping customer_unique_id |
 | Join to products | Merge Queries (product_id) |
 | Add derived columns | Add Column → Custom Column |
 | Filter to delivered | Keep Rows → Keep Errors / Keep Rows where... |
@@ -143,9 +150,12 @@ The ETL steps in Notebook 01 map directly to Power Query:
 
 ## 4. Weekly / Monthly Reporting Cycle
 
+Reports use `--as-of 2018-08-19` by default, the last complete week before the extract cut-off; pass another
+date with `python main.py weekly --as-of YYYY-MM-DD`. The monthly report covers the last complete month.
+
 ### Weekly (every Monday)
 ```bash
-uv python main.py weekly
+python main.py weekly
 ```
 Open `outputs/weekly_report_YYYY-MM-DD.xlsx` and:
 1. Check daily GMV trend against previous week
@@ -154,9 +164,9 @@ Open `outputs/weekly_report_YYYY-MM-DD.xlsx` and:
 
 ### Monthly (1st of month)
 ```bash
-uv python main.py monthly
-uv python main.py campaign
-uv python main.py product
+python main.py monthly
+python main.py campaign
+python main.py product
 ```
 Review:
 1. KPI dashboard (GMV, orders, AOV, review score, late delivery %)
@@ -170,10 +180,10 @@ Review:
 
 When stakeholders ask for one-off analysis, run:
 ```bash
-uv python main.py adhoc
+python main.py adhoc
 ```
 
-The output `outputs/ad_hoc_report_NAME.csv` contains:
+The output `outputs/ad_hoc_report.csv` contains:
 - Summary statistics (total orders, GMV, AOV, review score, late delivery %)
 - Top 10 categories by GMV
 - Top 10 states by GMV
@@ -189,12 +199,13 @@ to filter by specific dates, states, or categories as requested.
 
 | Metric | DAX | Excel PivotTable |
 |--------|-----|------------------|
-| Total GMV | `SUM('master_orders'[order_value])` | Sum of order_value |
-| Avg Order Value | `AVERAGE('master_orders'[order_value])` | Average of order_value |
-| Late Delivery % | `DIVIDE(CALCULATE(COUNTROWS('master_orders'), 'master_orders'[delivery_delay_days] > 0), COUNTROWS('master_orders'))` | Count of orders where delivery_delay_days > 0 / Count of order_id |
+| Total GMV | `[Total GMV]` (delivered only) | Sum of order_value, filter order_status = delivered |
+| Avg Order Value | `DIVIDE([Total GMV], [Delivered Orders])` | Average of order_value, same filter |
+| Customers | `DISTINCTCOUNT('master_orders'[customer_unique_id])` | Distinct count of customer_unique_id (Data Model) |
+| Late Delivery % | `[Late Delivery %]` (orders with a delivery date) | Count where delivery_delay_days > 0 / count where it is not blank |
 | Avg Review Score | `AVERAGE('master_orders'[review_score])` | Average of review_score |
-| Freight Ratio | `AVERAGE('master_orders'[freight_ratio])` | Average of freight_ratio |
-| 1-Star Rate | `DIVIDE(CALCULATE(COUNTROWS('master_orders'), 'master_orders'[review_score] = 1), COUNTROWS('master_orders'))` | Count where review_score = 1 / Count of order_id |
+| Freight Ratio | `DIVIDE(SUM(freight_value), SUM(order_value))` | Sum of freight_value / Sum of order_value |
+| 1-Star Rate | `DIVIDE(CALCULATE(COUNTROWS('master_orders'), 'master_orders'[review_score] = 1), CALCULATE(COUNTROWS('master_orders'), NOT ISBLANK('master_orders'[review_score])))` | Count where review_score = 1 / count of reviewed orders |
 
 ---
 
@@ -202,10 +213,10 @@ to filter by specific dates, states, or categories as requested.
 
 | Report | Refresh Frequency | Trigger |
 |--------|------------------|---------|
-| Weekly Excel | Every Monday | `uv python main.py weekly` |
-| Monthly Executive | 1st of month | `uv python main.py monthly` |
-| Campaign Monitor | Every Monday | `uv python main.py campaign` |
-| Product Listing | Every Monday | `uv python main.py product` |
+| Weekly Excel | Every Monday | `python main.py weekly` |
+| Monthly Executive | 1st of month | `python main.py monthly` |
+| Campaign Monitor | Every Monday | `python main.py campaign` |
+| Product Listing | Every Monday | `python main.py product` |
 | Power BI Dashboard | Daily | Power BI Service scheduled refresh |
 
 For production deployment:
